@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Dashboard, ExportState, LivePart, Prefs, Snapshot, Source, Status, TableWidget, Widget } from '../types'
 import { barSvg, candlesSvg, fmt, gaugeSvg, lineSvg, orderbookSvg, px as price, sparkline, textBar } from './charts'
+import { band } from './band'
 import { dashboardHtml, fileStamp, groupWidgets, slug, tableCsv } from './report'
 import { addDemo, CONFIG_PATH, expand, label, loadConfig, loadDashboard, loadDemos, parseDash } from './sources'
 
@@ -356,15 +357,13 @@ export const register: Register = on => {
     const polled = Object.values(await read($, snapshots)).flatMap(s => s.widgets)
     const streamed = Object.values(await read($, live)).flatMap(d => Object.values(d).flatMap(p => p.widgets))
     const bad = [...polled, ...streamed].filter(isAlarm).length
-    // Side by side with whatever other mods drew: stacking them in a column
-    // without spacing made the Desktop buttons overlap.
-    return (
-      <Box key="bi-dash-band" flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1} rowGap={1}>
-        {previous}
-        <Button key="open-dash" label="Dashboard" onPress={() => void openPane($)} />
-        {bad ? <Text color="error">{`● ${bad} red`}</Text> : null}
-      </Box>
-    )
+    // One row of buttons shared with the other mods, their lines in a list under it (hooks/band.ts).
+    return band(
+      Box as unknown as (p: Record<string, unknown>) => unknown,
+      previous,
+      [<Button key="open-dash" label="Dashboard" onPress={() => void openPane($)} />],
+      bad ? [<Text color="error">{`Dashboard · ● ${bad} red`}</Text>] : [],
+    ) as ReturnType<typeof Box>
   })
 
   on('command.run', { command: 'dash' }, async ($, e) => {

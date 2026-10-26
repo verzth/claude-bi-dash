@@ -145,7 +145,7 @@ test('reloads on open, follows the chosen interval, and both can be turned off',
   await ui.unmount()
 })
 
-test('the band sits in one row beside another mod', async ($, on) => {
+test('the band keeps its button in one row with another mod, lines below', async ($, on) => {
   engine(on)
   // Stands for the engine and another mod drawing beneath bi-dash.
   on('ui.render', ($, e) => {
@@ -155,10 +155,10 @@ test('the band sits in one row beside another mod', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  const row = await band.find({ type: 'Box', key: 'bi-dash-band' })
+  const row = await band.find({ type: 'Box', key: 'mods-band-buttons' })
   expect(row?.props.flexDirection).toBe('row')
-  expect(await band.find({ type: 'Button', key: 'other' })).toBeTruthy()
-  expect(await band.find({ type: 'Button', key: 'open-dash' })).toBeTruthy()
+  const labels = ((row as unknown as { children?: { props?: { label?: string } }[] })?.children ?? []).map(c => c.props?.label)
+  expect(labels).toEqual(['Other mod · 4', 'Dashboard'])
   await band.unmount()
 })
 

@@ -12,7 +12,7 @@
       "name": "bi-dash",
       "source": "./",
       "description": "BI dashboard pane with a dashboard list, auto-reload, realtime streams and a skill to manage dashboards.",
-      "version": "0.7.0"
+      "version": "0.7.1"
     }
   ]
 }
