@@ -1,0 +1,25 @@
+{
+  "dashboards": [
+    {
+      "id": "demo-price-history",
+      "title": "Demo · Price history (sample data)",
+      "refreshSec": 0,
+      "refreshOnOpen": false,
+      "sources": [{ "kind": "file", "path": "{PLUGIN}/demo/price-history.json" }]
+    },
+    {
+      "id": "demo-price-live",
+      "title": "Demo · Live prices (BTC/ETH/SOL)",
+      "sources": [
+        {
+          "kind": "stream",
+          "argv": [
+            "node", "{PLUGIN}/bridges/stream-bridge.mjs",
+            "--transform", "{PLUGIN}/examples/crypto-binance.mjs",
+            "--arg", "symbols=BTCUSDT,ETHUSDT,SOLUSDT"
+          ]
+        }
+      ]
+    }
+  ]
+}

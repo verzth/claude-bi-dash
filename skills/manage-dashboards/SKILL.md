@@ -35,13 +35,19 @@ deterministic script or query, **never** made up by the model.
 `{PLUGIN}` is the plugin folder. Find it with `claude plugin list`: for a folder install it prints
 "Read from:" followed by the folder; for a marketplace install it is the plugin cache folder.
 
-**First run.** If `dashboards.json` does not exist, the plugin writes a default config with two
-dashboards:
+**First run.** If `dashboards.json` does not exist, the plugin writes `{"dashboards": []}`: nothing runs and
+nothing connects to the network until a dashboard is added. The file is never overwritten once it exists.
 
-- `crypto`: a realtime `stream` dashboard (BTC/ETH/SOL) that runs the bundled bridge with the bundled example transform.
-- `claude-usage`: an `mcp` source (`ccd_session_mgmt` / `get_usage`, adapter `claude-usage`). That MCP server only exists in Claude Code Desktop, so this dashboard shows a "Source failed" note elsewhere.
+**Demos.** `{PLUGIN}/demo/dashboards.json` holds ready-made entries; copy one into the user's config as written
+(keep `{PLUGIN}`, keep existing entries, never add one twice). The empty list in the pane also offers them as buttons.
 
-Edit or delete them freely; the file is never overwritten once it exists.
+| id | What | Source |
+|---|---|---|
+| `demo-price-history` | Daily BTC/ETH/SOL candles with EMA 7/20/100, fixed sample data | `file` → `{PLUGIN}/demo/price-history.json` (offline) |
+| `demo-price-live` | Live BTC/ETH/SOL price, EMA trend, 1m candles, order book | `stream` → bridge + `examples/crypto-binance.mjs` |
+
+For a history dashboard that fetches fresh daily candles, use a `process` source running
+`node {PLUGIN}/examples/crypto-history.mjs` (one-shot; `--symbols`, `--interval`, `--show`).
 
 ## Workflow for adding a dashboard
 
@@ -198,10 +204,10 @@ Without `--transform`, messages that already contain `widgets` are passed throug
 `ctx = { args, state, fetchJson, log }`; `args` comes from `--arg k=v`. `log` writes to stderr (the last stderr
 line is shown in the "Stream stopped" note). Compute numbers in the transform deterministically.
 
-Example config (this is the `crypto` dashboard from the default config written on first run):
+Example config (the `demo-price-live` entry from `{PLUGIN}/demo/dashboards.json`, with the optional arguments):
 
 ```json
-{ "id": "crypto", "title": "Crypto realtime (BTC/ETH/SOL)", "sources": [{ "kind": "stream", "argv": [
+{ "id": "demo-price-live", "title": "Demo · Live prices (BTC/ETH/SOL)", "sources": [{ "kind": "stream", "argv": [
   "node", "{PLUGIN}/bridges/stream-bridge.mjs", "--transform", "{PLUGIN}/examples/crypto-binance.mjs",
   "--arg", "symbols=BTCUSDT,ETHUSDT,SOLUSDT", "--arg", "interval=1m", "--arg", "show=60" ] }] }
 ```

@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Dashboard, LivePart, Prefs, Snapshot, Source, Status, Widget } from '../types'
 import { barSvg, candlesSvg, fmt, gaugeSvg, lineSvg, orderbookSvg, px as price, sparkline, textBar } from './charts'
-import { CONFIG_PATH, expand, label, loadConfig, loadDashboard, parseDash } from './sources'
+import { addDemo, CONFIG_PATH, expand, label, loadConfig, loadDashboard, loadDemos, parseDash } from './sources'
 
 const PANE = 'bi-dash'
 const TICK_MS = 15_000 // how often the timer checks; the shortest interval offered is 30 s
@@ -68,7 +68,23 @@ async function setPref($: EngineInterface, id: string, patch: Prefs) {
   await $.store.set('prefs', all)
 }
 
+// The demos shipped in the plugin folder, offered on an empty dashboard list.
+let demos: Dashboard[] = []
+
+/** The empty list's "Add … demo" buttons: append the demo to the config, then show it in the list. */
+async function addDemoDashboard($: EngineInterface, id: string) {
+  const error = await addDemo($, id)
+  if (error) {
+    await update($, configError, () => error)
+    return
+  }
+  await reloadConfig($)
+  const dash = (await read($, config))?.dashboards.find(d => d.id === id)
+  if (dash && hasPoll(dash)) await refresh($, id)
+}
+
 async function reloadConfig($: EngineInterface) {
+  demos = await loadDemos($)
   const { config: cfg, error } = await loadConfig($)
   await update($, config, () => cfg)
   await update($, configError, () => error)
@@ -352,6 +368,19 @@ export const register: Register = on => {
             </Box>
           </Box>
           {err ? <Text color="error" size="footnote">{err}</Text> : null}
+          {cfg.dashboards.length === 0 ? (
+            <Box key="empty" flexDirection="column" gap="sm">
+              <Text>No dashboards yet.</Text>
+              <Text dimColor size="footnote">
+                Ask Claude to add one (the bi-dash:manage-dashboards skill knows the format), or start with a demo:
+              </Text>
+              <Box flexDirection="row" flexWrap="wrap" gap="sm">
+                {demos.map(d => (
+                  <Button key={`add-${d.id}`} label={`＋ ${d.title.replace(/^Demo · /, '')}`} onPress={() => void addDemoDashboard($, d.id)} />
+                ))}
+              </Box>
+            </Box>
+          ) : null}
           {cfg.dashboards.map(d => {
             const snap = allSnaps[d.id]
             const bad = composeWidgets(d, snap, allLive[d.id]).filter(isAlarm).length

@@ -36,7 +36,7 @@ is run by the plugin itself, so the numbers come from deterministic code, not fr
 - **Auto-reload** per dashboard (Off, 30 s, 1 min, 5 min, 15 min, 1 h) and **Reload on open**, remembered across sessions.
 - **Realtime streams** that run only while their dashboard is on screen, reconnect with backoff, and show a **● live** badge.
 - **stream-bridge**: a dependency-free Node script that turns WebSocket, gRPC (via `grpcurl`) or any JSON-printing command into dash/v1, with a small transform API.
-- **Example included**: BTC/ETH/SOL from Binance public market data, with price, EMA trend, 1-minute candles with EMA 7/20/100, and a 10-level order book.
+- **Two demos included**, added with one click on an empty list: a static price history (daily candles with EMA 7/20/100 from a bundled sample file) and live BTC/ETH/SOL prices (1-minute candles, EMA trend and a 10-level order book from Binance public market data).
 - **Alert counter** on the **Dashboard** button above the prompt: `● N red`.
 - **Bundled skill** `bi-dash:manage-dashboards`, so you can ask Claude to add or fix a dashboard.
 - Works on every surface, with fallbacks: SVG charts on Desktop, mobile and VS Code; text bars and sparklines in the terminal.
@@ -51,6 +51,51 @@ is run by the plugin itself, so the numbers come from deterministic code, not fr
 | Python 3 | only if you write sources in Python (the bundled template is stdlib-only) |
 
 ## Install
+
+### With Claude (Copy Prompt)
+
+Paste one of these into a Claude Code session. Each block is a complete prompt on its own.
+
+**Plugin only**, no dashboards yet:
+
+```text
+Install the bi-dash plugin for Claude Code, with no dashboards yet.
+1. Run: claude plugin marketplace add https://git.verzth.work/ai/claude-bi-dash.git
+2. Run: claude plugin install bi-dash@ai-plugins --scope user
+3. Do not create or edit ~/.claude/bi-dash/dashboards.json. The plugin writes an empty one the first time its pane opens.
+4. Confirm with `claude plugin list` that bi-dash@ai-plugins is enabled, then tell me to run /reload-plugins and open the pane with the Dashboard button above the prompt (or /dash).
+```
+
+**With the price history demo**: daily BTC/ETH/SOL candles with EMA 7/20/100 from a sample file shipped in the plugin. Nothing is downloaded and it never changes:
+
+```text
+Install the bi-dash plugin for Claude Code with its price history demo.
+1. Run: claude plugin marketplace add https://git.verzth.work/ai/claude-bi-dash.git
+2. Run: claude plugin install bi-dash@ai-plugins --scope user
+3. Find the installed plugin folder: the "Read from" folder that `claude plugin list` prints for bi-dash@ai-plugins, otherwise ~/.claude/plugins/cache/ai-plugins/bi-dash/<version>/.
+4. In that folder, read demo/dashboards.json and take the entry with "id": "demo-price-history".
+5. Add that entry, exactly as written, to ~/.claude/bi-dash/dashboards.json. If the file does not exist, create it as {"dashboards": []} first. Keep every existing entry, do not add the demo twice, and leave "{PLUGIN}" as it is (the plugin expands it).
+6. Check the file with: python3 -m json.tool ~/.claude/bi-dash/dashboards.json
+7. Tell me to run /reload-plugins, open the Dashboard pane and pick "Demo · Price history (sample data)".
+```
+
+**With the live price demo**: BTC/ETH/SOL price, EMA trend, 1-minute candles with EMA 7/20/100 and a 10-level order book, streamed from Binance public market data while the dashboard is on screen:
+
+```text
+Install the bi-dash plugin for Claude Code with its live price demo.
+1. Run: claude plugin marketplace add https://git.verzth.work/ai/claude-bi-dash.git
+2. Run: claude plugin install bi-dash@ai-plugins --scope user
+3. Run `node --version` and confirm it is 22 or newer. If node is missing or older, stop and tell me.
+4. Find the installed plugin folder: the "Read from" folder that `claude plugin list` prints for bi-dash@ai-plugins, otherwise ~/.claude/plugins/cache/ai-plugins/bi-dash/<version>/.
+5. In that folder, read demo/dashboards.json and take the entry with "id": "demo-price-live".
+6. Add that entry, exactly as written, to ~/.claude/bi-dash/dashboards.json. If the file does not exist, create it as {"dashboards": []} first. Keep every existing entry, do not add the demo twice, and leave "{PLUGIN}" as it is (the plugin expands it).
+7. Check the file with: python3 -m json.tool ~/.claude/bi-dash/dashboards.json
+8. Tell me to run /reload-plugins, open the Dashboard pane and pick "Demo · Live prices (BTC/ETH/SOL)". It connects to Binance only while that dashboard is open.
+```
+
+You can also add either demo later from the pane: an empty dashboard list shows **＋ Price history (sample data)** and **＋ Live prices (BTC/ETH/SOL)** buttons.
+
+### By hand
 
 From the repository, as a marketplace:
 
@@ -83,12 +128,29 @@ Then run `/reload-plugins` in any open session, or start a new one.
 ## Quick start
 
 1. Open the pane with the **Dashboard** button above the prompt, or `/dash`.
-2. On first run the plugin writes `~/.claude/bi-dash/dashboards.json` with two dashboards:
-   - **Crypto realtime (BTC/ETH/SOL)**: a live `stream` source using the bundled bridge and example.
-   - **Claude plan usage**: your Claude plan windows and extra-usage state (Claude Code Desktop only; elsewhere it shows "Source failed").
+2. On first run the plugin writes an empty `~/.claude/bi-dash/dashboards.json`. Nothing runs and nothing
+   connects to the network until you add a dashboard. The empty list offers the two bundled demos (see [Demos](#demos)).
 3. Click a dashboard to open it, **← All dashboards** to go back.
 4. To add your own, ask Claude, for example *"add a dashboard with yesterday's signups from our Postgres"*.
    The bundled skill walks it through writing a source, testing it, and adding the config entry.
+
+## Demos
+
+Both demos live in the plugin's `demo/` folder, so they are added by reference instead of being retyped.
+
+| Demo | Entry in `demo/dashboards.json` | Source | Network |
+|---|---|---|---|
+| Price history (sample data) | `demo-price-history` | `file`: `demo/price-history.json`, a fixed dash/v1 snapshot of daily candles with EMA 7/20/100 | none |
+| Live prices (BTC/ETH/SOL) | `demo-price-live` | `stream`: `bridges/stream-bridge.mjs` with `examples/crypto-binance.mjs` | Binance public REST and WebSocket, only while open |
+
+To refresh the sample snapshot, or to make a history dashboard that fetches fresh daily candles on each refresh,
+use [`examples/crypto-history.mjs`](examples/crypto-history.mjs):
+
+```bash
+node examples/crypto-history.mjs --sample > demo/price-history.json
+```
+
+As a polled source: `{ "kind": "process", "argv": ["node", "{PLUGIN}/examples/crypto-history.mjs", "--symbols", "BTCUSDT,ETHUSDT"] }`.
 
 ## Configuration
 
@@ -199,11 +261,8 @@ A **transform** is an ES module with any of these exports:
 The bundled example, [`examples/crypto-binance.mjs`](examples/crypto-binance.mjs), loads 1000 candles of history
 so even EMA100 has converged, then follows Binance's public kline, ticker and depth streams. No API key is needed.
 
-```json
-{ "id": "crypto", "title": "Crypto realtime (BTC/ETH/SOL)", "sources": [{ "kind": "stream", "argv": [
-  "node", "{PLUGIN}/bridges/stream-bridge.mjs", "--transform", "{PLUGIN}/examples/crypto-binance.mjs",
-  "--arg", "symbols=BTCUSDT,ETHUSDT,SOLUSDT", "--arg", "interval=1m", "--arg", "show=60" ] }] }
-```
+Its config entry is `demo-price-live` in [`demo/dashboards.json`](demo/dashboards.json). Optional arguments:
+`--arg interval=1m` (candle size) and `--arg show=60` (candles on screen).
 
 ## Using the pane
 
@@ -261,7 +320,8 @@ hooks/sources.ts      config loading, source runners, adapters, default config
 hooks/charts.ts       SVG and text renderers
 types/index.d.ts      the dash/v1 types and the plugin's state contract
 bridges/              stream-bridge.mjs
-examples/             transforms (crypto-binance.mjs)
+examples/             crypto-binance.mjs (stream transform), crypto-history.mjs (one-shot history)
+demo/                 dashboards.json (demo entries) and price-history.json (sample snapshot)
 skills/               the bundled manage-dashboards skill
 tests/                plugin tests (claude plugin test)
 ```

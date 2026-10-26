@@ -10,33 +10,9 @@ import type { Dashboard, DashConfig, Source, Status, Widget } from '../types'
 export const CONFIG_DIR = '{HOME}/.claude/bi-dash'
 export const CONFIG_PATH = `${CONFIG_DIR}/dashboards.json`
 
-export const DEFAULT_CONFIG: DashConfig = {
-  dashboards: [
-    {
-      id: 'crypto',
-      title: 'Crypto realtime (BTC/ETH/SOL)',
-      sources: [
-        {
-          kind: 'stream',
-          argv: [
-            'node',
-            '{PLUGIN}/bridges/stream-bridge.mjs',
-            '--transform',
-            '{PLUGIN}/examples/crypto-binance.mjs',
-            '--arg',
-            'symbols=BTCUSDT,ETHUSDT,SOLUSDT',
-          ],
-        },
-      ],
-    },
-    {
-      id: 'claude-usage',
-      title: 'Claude plan usage',
-      refreshSec: 300,
-      sources: [{ kind: 'mcp', server: 'ccd_session_mgmt', tool: 'get_usage', adapter: 'claude-usage' }],
-    },
-  ],
-}
+// Written on first run. Empty on purpose: nothing runs and nothing connects to the network until
+// a dashboard is added (see the README's Copy Prompt snippets for the demos).
+export const DEFAULT_CONFIG: DashConfig = { dashboards: [] }
 
 /** `{HOME}` -> the home directory, `{PLUGIN}` -> this plugin's folder (bridges/, examples/). */
 export async function expand($: EngineInterface, s: string): Promise<string> {
@@ -139,6 +115,28 @@ export async function loadDashboard($: EngineInterface, dash: Dashboard) {
   return { parts, widgets: parts.flat(), errors }
 }
 
+/** The demo dashboards shipped in the plugin folder (demo/dashboards.json). */
+export async function loadDemos($: EngineInterface): Promise<Dashboard[]> {
+  try {
+    const data = JSON.parse(await $.fs.read(`${$.plugin.root}/demo/dashboards.json`)) as DashConfig
+    return Array.isArray(data.dashboards) ? data.dashboards : []
+  } catch {
+    return []
+  }
+}
+
+/** Adds one demo to the person's config, keeping every existing entry. */
+export async function addDemo($: EngineInterface, id: string): Promise<string | null> {
+  const demo = (await loadDemos($)).find(d => d.id === id)
+  if (!demo) return `unknown demo: ${id}`
+  const { config, error } = await loadConfig($)
+  if (!config) return error
+  if (config.dashboards.some(d => d.id === id)) return null
+  const next: DashConfig = { ...config, dashboards: [...config.dashboards, demo] }
+  await $.fs.write(await expand($, CONFIG_PATH), `${JSON.stringify(next, null, 2)}\n`)
+  return null
+}
+
 export async function loadConfig($: EngineInterface): Promise<{ config: DashConfig | null; error: string | null }> {
   const path = await expand($, CONFIG_PATH)
   try {
@@ -147,8 +145,8 @@ export async function loadConfig($: EngineInterface): Promise<{ config: DashConf
       return { config: DEFAULT_CONFIG, error: null }
     }
     const config = JSON.parse(await $.fs.read(path)) as DashConfig
-    if (!Array.isArray(config.dashboards) || config.dashboards.length === 0) {
-      return { config: null, error: `${path}: "dashboards" is empty` }
+    if (!Array.isArray(config.dashboards)) {
+      return { config: null, error: `${path}: "dashboards" must be a list` }
     }
     return { config, error: null }
   } catch (err) {

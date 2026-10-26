@@ -162,7 +162,7 @@ test('the band sits in one row beside another mod', async ($, on) => {
   await band.unmount()
 })
 
-test('a missing config is written with the default dashboard', async ($, on) => {
+test('a missing config is written empty and the list says so', async ($, on) => {
   mock.clock(on)
   mock.store(on, { open: false })
   mock.env(on, { HOME: '/home/u' })
@@ -176,10 +176,12 @@ test('a missing config is written with the default dashboard', async ($, on) => 
   on('session.start', (_, e) => ({ cwd: e.cwd }))
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  expect(JSON.parse(written).dashboards[0].id).toBe('crypto')
+  expect(JSON.parse(written).dashboards).toEqual([]) // nothing runs or connects until asked
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Button', key: 'open-crypto' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'No dashboards yet.' })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', key: 'reload-all' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /must be a list|is empty|dashboards\.json:/ }), 'an empty list is not an error').toBeFalsy()
   await ui.unmount()
 })
 
@@ -289,5 +291,51 @@ test('a stream starts when the pane is drawn later than it was opened', async ($
   await calls.clock.settle()
   expect(spawned).toBe(1)
   expect((await ui.find({ type: 'Text', text: /\$80,000\.00/ }))?.text).toBe('$80,000.00')
+  await ui.unmount()
+})
+
+test('an empty list offers the bundled demos, and Add puts one in the config', async ($, on) => {
+  mock.clock(on, { now: 1_000_000 })
+  mock.store(on)
+  mock.env(on, { HOME: '/home/u' })
+  const demoCatalog = {
+    dashboards: [
+      { id: 'demo-price-history', title: 'Demo · Price history (sample data)', refreshOnOpen: false,
+        sources: [{ kind: 'file', path: '{PLUGIN}/demo/price-history.json' }] },
+      { id: 'demo-price-live', title: 'Demo · Live prices (BTC/ETH/SOL)',
+        sources: [{ kind: 'stream', argv: ['node', '{PLUGIN}/bridges/stream-bridge.mjs'] }] },
+    ],
+  }
+  const snapshot = { schema: 'dash/v1', widgets: [{ type: 'kpi', group: 'BTC/USDT', title: 'Last close', value: '$79,878.05' }] }
+  let userConfig = JSON.stringify({ dashboards: [] })
+  let configWrites = 0
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', (_, e) => {
+    if (e.path.endsWith('/demo/dashboards.json')) return { value: JSON.stringify(demoCatalog) }
+    if (e.path.endsWith('/demo/price-history.json')) return { value: JSON.stringify(snapshot) }
+    return { value: userConfig }
+  })
+  on('fs.write', (_, e) => {
+    configWrites += 1
+    userConfig = e.text
+    return { value: undefined }
+  })
+  on('command.register', () => ({ value: { command: 'dash' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: 'No dashboards yet.' })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', key: 'add-demo-price-live' }), 'both demos offered').toBeTruthy()
+
+  await ui.press({ key: 'add-demo-price-history' })
+  expect(configWrites).toBe(1)
+  expect(JSON.parse(userConfig).dashboards.map((d: { id: string }) => d.id)).toEqual(['demo-price-history'])
+  expect(await ui.find({ type: 'Button', key: 'open-demo-price-history' }), 'listed after Add').toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'No dashboards yet.' })).toBeFalsy()
+
+  await ui.press({ key: 'go-demo-price-history' })
+  expect((await ui.find({ type: 'Text', text: /\$79,878\.05/ }))?.text, 'drawn from the bundled snapshot').toBe('$79,878.05')
   await ui.unmount()
 })
