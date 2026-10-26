@@ -28,6 +28,10 @@ Each dashboard lists one or more **sources**: a script, a URL, a file, an MCP to
 Claude spends tokens **once**, when it writes a source and its config entry. After that, every refresh
 is run by the plugin itself, so the numbers come from deterministic code, not from the model.
 
+<p align="center">
+  <img src="docs/screenshots/crypto-live.png" alt="Live crypto dashboard: price KPIs, candlestick chart with EMA 7/20/100 and a 10-level order book" width="480">
+</p>
+
 ## Features
 
 - **Dashboard list** as the home page, with a red-alert counter per dashboard and a **↻ Reload** button.
