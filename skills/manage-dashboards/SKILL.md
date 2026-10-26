@@ -122,7 +122,7 @@ Every widget may have `group` (section title; sections appear in order of first 
 | `gauge` | `percent` (0-100 or `null`) | half circle (text bar in the terminal) |
 | `bar` | `items: [{label, value}]`, `unit?` (`"$"`, `"%"`, etc.) | horizontal bars, at most 12 items |
 | `line` | `points: [{label, value}]`, `unit?` | line + area, x-axis labels at start/middle/end |
-| `table` | `columns: string[]`, `rows: (string\|number)[][]` | text table, at most 20 rows |
+| `table` | `columns: string[]`, `rows: (string\|number)[][]` | text table, 20 rows shown; **⤓ CSV** / **⤓ XLSX** export every row. Keep numbers as numbers so they stay numeric in XLSX |
 | `note` | `text` | one line colored by status |
 | `candles` | `candles: [{label, o, h, l, c}]`, `overlays?: [{name, values: (number\|null)[], color?}]` | candlesticks + overlay lines (e.g. EMA) and a last-price line; a sparkline in the terminal |
 | `orderbook` | `bids: [[price, qty]]`, `asks: [[price, qty]]` (best first) | 10 levels per side with cumulative depth bars + spread |
@@ -252,12 +252,20 @@ Secrets (WS/gRPC tokens) are read by the transform from a file or environment va
 The bridge itself prints a note above the widgets: "Connecting…" while it opens the connection, and
 "Disconnected (…). Reconnecting in N s." while it retries after a drop.
 
+## Export
+
+- **⤓ PDF** in the dashboard header saves the whole dashboard; **⤓ CSV** and **⤓ XLSX** on each table save that table
+  with every row. Everything goes to `~/Downloads/bi-dash/`, and the saved path shows under the title with **Show file**.
+- PDF needs a Chrome, Chromium, Edge or Brave; without one the page is saved as `.html` (print it from a browser).
+  `BI_DASH_BROWSER` picks the executable. XLSX and PDF run `bridges/export.mjs`, so `node` 18+ must be on `PATH`.
+- If a user wants data exported, prefer a `table` widget with full rows over many KPI cards: only tables get CSV/XLSX.
+
 ## Changing the plugin (code)
 
 The source is the plugin folder (see "Locations"). After changing code:
 
 ```bash
-cd <plugin-folder> && claude plugin validate . && claude plugin test .
+cd <plugin-folder> && claude plugin validate . && claude plugin test . && node --test tests/bridge/export.spec.mjs
 ```
 
 Optionally type-check with `tsc -p .` as well.
@@ -271,7 +279,8 @@ Rules when changing the pane code:
   `chartW` only sets the proportions and the text size.
 - In tests, a mock hook may only call `$.noun` values that the plugin's own modules also call (for example, not
   `$.clock`). The mocked `process.spawn` result has the shape `{ value: { code, signal } }`. Mounting `AbovePrompt`
-  needs a mocked `ui.render` hook that returns an element (not `null`).
+  needs a mocked `ui.render` hook that returns an element (not `null`). A mocked `process.run` gets
+  `{ argv, init }`; the export's stdin is `e.init.stdin`.
 
 Then bump `version` in `.claude-plugin/plugin.json` and `marketplace.json`, publish the change to your
 marketplace, and update the installed copy:

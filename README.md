@@ -40,7 +40,8 @@ is run by the plugin itself, so the numbers come from deterministic code, not fr
 - **Auto-reload** per dashboard (Off, 30 s, 1 min, 5 min, 15 min, 1 h) and **Reload on open**, remembered across sessions.
 - **Realtime streams** that run only while their dashboard is on screen, reconnect with backoff, and show a **● live** badge.
 - **stream-bridge**: a dependency-free Node script that turns WebSocket, gRPC (via `grpcurl`) or any JSON-printing command into dash/v1, with a small transform API.
-- **Two demos included**, added with one click on an empty list: a static price history (daily candles with EMA 7/20/100 from a bundled sample file) and live BTC/ETH/SOL prices (1-minute candles, EMA trend and a 10-level order book from Binance public market data).
+- **Two demos included**, added with one click on an empty list: a static price history (daily candles with EMA 7/20/100 and a table of the last 30 candles, from a bundled sample file) and live BTC/ETH/SOL prices (1-minute candles, EMA trend and a 10-level order book from Binance public market data).
+- **Export**: the whole dashboard to **PDF** (one button), and any table to **CSV** or **XLSX** (with every row, not only the 20 shown). Files go to `~/Downloads/bi-dash/`.
 - **Alert counter** on the **Dashboard** button above the prompt: `● N red`.
 - **Bundled skill** `bi-dash:manage-dashboards`, so you can ask Claude to add or fix a dashboard.
 - Works on every surface, with fallbacks: SVG charts on Desktop, mobile and VS Code; text bars and sparklines in the terminal.
@@ -144,7 +145,7 @@ Both demos live in the plugin's `demo/` folder, so they are added by reference i
 
 | Demo | Entry in `demo/dashboards.json` | Source | Network |
 |---|---|---|---|
-| Price history (sample data) | `demo-price-history` | `file`: `demo/price-history.json`, a fixed dash/v1 snapshot of daily candles with EMA 7/20/100 | none |
+| Price history (sample data) | `demo-price-history` | `file`: `demo/price-history.json`, a fixed dash/v1 snapshot of daily candles with EMA 7/20/100 and a "Last 30 candles" table (try the export buttons here) | none |
 | Live prices (BTC/ETH/SOL) | `demo-price-live` | `stream`: `bridges/stream-bridge.mjs` with `examples/crypto-binance.mjs` | Binance public REST and WebSocket, only while open |
 
 To refresh the sample snapshot, or to make a history dashboard that fetches fresh daily candles on each refresh,
@@ -274,7 +275,8 @@ Its config entry is `demo-price-live` in [`demo/dashboards.json`](demo/dashboard
 |---|---|
 | Above the prompt | **Dashboard** button, and `● N red` when any widget needs attention |
 | Dashboard list | one card per dashboard ("updated HH:MM" or "realtime", source count, interval, red count) and **↻ Reload**, which re-reads the config and refreshes every polled dashboard |
-| Inside a dashboard | **← All dashboards**, **↻ Refresh**, **Auto-reload** and **Reload on open** (for polled sources), **● live** (for streams) |
+| Inside a dashboard | **← All dashboards**, **↻ Refresh**, **⤓ PDF**, **Auto-reload** and **Reload on open** (for polled sources), **● live** (for streams) |
+| On each table | **⤓ CSV** and **⤓ XLSX** |
 | Commands | `/dash` opens the pane, `/dash reload` re-reads the config |
 
 Auto-reload only runs while the pane is open and that dashboard is on screen; the check runs every 15 seconds,
@@ -282,6 +284,21 @@ so 30 seconds is the shortest useful interval. A dashboard that was never loaded
 even with both reload options off.
 
 On Desktop the pane opens by itself at session start unless you closed it last time.
+
+### Exporting
+
+| Button | Saves | How |
+|---|---|---|
+| **⤓ PDF** (dashboard header) | the whole dashboard as one A4 page set: KPI cards, charts, tables with every row, notes | the plugin builds a light, print-ready HTML page and a headless Chrome, Chromium, Edge or Brave prints it (`bridges/export.mjs`) |
+| **⤓ CSV** (table) | that table, every row | written directly; UTF-8 with BOM so Excel reads accents, cells that look like formulas get a leading `'` |
+| **⤓ XLSX** (table) | that table, every row, as one sheet | `bridges/export.mjs` writes the workbook itself (bold frozen header, filter, column widths); numbers stay numbers |
+
+Files are named `<dashboard>-[<table>-]YYYYMMDD-HHMM.<ext>` in `~/Downloads/bi-dash/`. The saved path appears under
+the dashboard title with a **Show file** button. A live dashboard exports what is on screen at that moment.
+
+Without a Chromium-family browser, **⤓ PDF** saves the page as `.html` instead and says so: open it in any browser
+and use Print, Save as PDF. Set `BI_DASH_BROWSER` to the browser's executable to pick one. Export needs `node` on `PATH`,
+like the stream demo.
 
 ## Managing dashboards with Claude
 
@@ -313,6 +330,8 @@ A starting point for script sources is in
 | "Connecting stream…" never changes | the process prints nothing yet, or never started | run its `argv` in a shell; check that `node` is on `PATH` |
 | "Stream stopped (…)" repeating | wrong URL, missing `node`/`grpcurl`, or a transform error | the text in brackets is the last stderr line |
 | `● N red` always on | a market-style widget uses `status: "bad"` | add `"alert": false` |
+| PDF export saved an `.html` file | no Chrome, Chromium, Edge or Brave found, or it could not print (for example as root in a container) | open the HTML and print it, or set `BI_DASH_BROWSER` |
+| "Export failed: export script failed (…)" | `node` is missing or too old (18+) | run `node --version` |
 | No charts in the terminal | the terminal does not draw SVG | expected: gauges become text bars, lines and candles become sparklines |
 
 ## Development
@@ -322,12 +341,13 @@ A starting point for script sources is in
 hooks/register.tsx    the pane, band, command and stream lifecycle
 hooks/sources.ts      config loading, source runners, adapters, default config
 hooks/charts.ts       SVG and text renderers
+hooks/report.ts       export builders: CSV and the printable dashboard page
 types/index.d.ts      the dash/v1 types and the plugin's state contract
-bridges/              stream-bridge.mjs
+bridges/              stream-bridge.mjs, export.mjs (XLSX writer, PDF printing, Show file)
 examples/             crypto-binance.mjs (stream transform), crypto-history.mjs (one-shot history)
 demo/                 dashboards.json (demo entries) and price-history.json (sample snapshot)
 skills/               the bundled manage-dashboards skill
-tests/                plugin tests (claude plugin test)
+tests/                plugin tests (claude plugin test); tests/bridge/ for export.mjs (node --test)
 ```
 
 ```bash
@@ -336,6 +356,10 @@ claude plugin validate .
 
 ```bash
 claude plugin test .
+```
+
+```bash
+node --test tests/bridge/export.spec.mjs
 ```
 
 ```bash

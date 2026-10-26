@@ -1,6 +1,6 @@
 {
   "name": "bi-dash",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "BI dashboard pane beside the chat: KPIs, gauges, charts, tables, live candlesticks and order books from scripts, URLs, files, MCP tools or realtime streams (WebSocket, gRPC). Refreshes cost no model tokens.",
   "author": {
     "name": "ai",

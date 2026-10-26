@@ -54,6 +54,21 @@ async function klines(symbol, interval) {
   return (await res.json()).map(r => ({ t: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4] }))
 }
 
+/** The last 30 candles, newest first: what the CSV / XLSX export buttons save. */
+function recentTable(group, candles, count = 30) {
+  const rows = []
+  for (let i = candles.length - 1; i >= Math.max(1, candles.length - count); i--) {
+    const c = candles[i]
+    const prev = candles[i - 1].c
+    const round = v => Number(v.toFixed(decimals(v)))
+    rows.push([day(c.t), round(c.o), round(c.h), round(c.l), round(c.c), Number(pct(c.c, prev).toFixed(2))])
+  }
+  return {
+    type: 'table', group, title: `Last ${rows.length} candles`,
+    columns: ['Date', 'Open', 'High', 'Low', 'Close', 'Change %'], rows,
+  }
+}
+
 async function main() {
   const a = args(process.argv.slice(2))
   const show = Math.max(20, Math.min(180, Number(a.show) || 90))
@@ -110,6 +125,7 @@ async function main() {
       candles: visible.map(c => ({ label: day(c.t), o: c.o, h: c.h, l: c.l, c: c.c })),
       overlays: lines.map(l => ({ name: `EMA${l.n}`, color: l.color, values: l.values.slice(from) })),
     })
+    widgets.push(recentTable(group, candles))
   }
 
   process.stdout.write(`${JSON.stringify({ schema: 'dash/v1', generatedAt: Date.now(), widgets })}\n`)

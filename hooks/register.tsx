@@ -1,14 +1,17 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Dashboard, LivePart, Prefs, Snapshot, Source, Status, Widget } from '../types'
+import type { Dashboard, ExportState, LivePart, Prefs, Snapshot, Source, Status, TableWidget, Widget } from '../types'
 import { barSvg, candlesSvg, fmt, gaugeSvg, lineSvg, orderbookSvg, px as price, sparkline, textBar } from './charts'
+import { dashboardHtml, fileStamp, groupWidgets, slug, tableCsv } from './report'
 import { addDemo, CONFIG_PATH, expand, label, loadConfig, loadDashboard, loadDemos, parseDash } from './sources'
 
 const PANE = 'bi-dash'
 const TICK_MS = 15_000 // how often the timer checks; the shortest interval offered is 30 s
 const LIVE_FRESH_MS = 10_000 // a stream line newer than this counts as live
 const HOME = '' // `active` empty = the list of dashboards
+const EXPORT_DIR = '{HOME}/Downloads/bi-dash'
+const TABLE_ROWS_SHOWN = 20
 const INTERVALS: [number, string][] = [
   [0, 'Off'],
   [30, '30 s'],
@@ -25,6 +28,7 @@ const snapshots = atom({ plugin: 'bi-dash', key: 'snapshots' } as const, {})
 const busy = atom({ plugin: 'bi-dash', key: 'busy' } as const, [])
 const prefs = atom({ plugin: 'bi-dash', key: 'prefs' } as const, {})
 const live = atom({ plugin: 'bi-dash', key: 'live' } as const, {})
+const exportStates = atom({ plugin: 'bi-dash', key: 'exports' } as const, {})
 
 const STATUS_COLOR: Record<Status, string> = { ok: 'success', warn: 'warning', bad: 'error', info: 'text' }
 
@@ -144,6 +148,74 @@ async function showActive($: EngineInterface) {
 async function navigate($: EngineInterface, id: string) {
   await update($, active, () => id)
   await showActive($)
+}
+
+// ---------- export: PDF of the whole dashboard, CSV / XLSX per table ----------
+
+type ExportKind = 'pdf' | 'csv' | 'xlsx'
+
+async function setExport($: EngineInterface, dashId: string, state: ExportState) {
+  await update($, exportStates, map => ({ ...map, [dashId]: state }))
+}
+
+/** Runs bridges/export.mjs, which answers with one JSON line. */
+async function runExportBridge($: EngineInterface, request: Record<string, unknown>) {
+  const run = await $.process.run(['node', `${$.plugin.root}/bridges/export.mjs`], {
+    stdin: JSON.stringify(request),
+    timeoutMs: 90_000,
+  })
+  const line = run.stdout.trim().split('\n').pop() ?? ''
+  let res: { ok?: boolean; path?: string; note?: string; error?: string }
+  try {
+    res = JSON.parse(line)
+  } catch {
+    const why = run.stderr.trim().split('\n').pop() || `exit code ${run.exitCode}`
+    throw new Error(`export script failed (${why.slice(0, 160)})`)
+  }
+  if (!res.ok || !res.path) throw new Error(res.error ?? 'export script gave no file')
+  return { path: res.path, note: res.note }
+}
+
+/** Saves to ~/Downloads/bi-dash/, then says where on the pane and in a toast. */
+async function exportDashboard($: EngineInterface, dash: Dashboard, kind: ExportKind, table?: { w: TableWidget; n: number }) {
+  if ((await read($, exportStates))[dash.id]?.state === 'busy') return
+  await setExport($, dash.id, { state: 'busy', text: `Exporting ${kind.toUpperCase()}…` })
+  try {
+    const dir = await expand($, EXPORT_DIR)
+    const now = await $.clock.now()
+    const what = table ? `-${slug(table.w.title ?? `table-${table.n + 1}`)}` : ''
+    const base = `${dir}/${slug(dash.id)}${what}-${fileStamp(now)}`
+    let saved: { path: string; note?: string }
+    if (kind === 'csv' && table) {
+      saved = { path: `${base}.csv` }
+      await $.fs.write(saved.path, tableCsv(table.w))
+    } else if (kind === 'xlsx' && table) {
+      saved = await runExportBridge($, {
+        format: 'xlsx',
+        out: `${base}.xlsx`,
+        sheet: table.w.title ?? 'Table',
+        columns: table.w.columns,
+        rows: table.w.rows,
+      })
+    } else {
+      const widgets = composeWidgets(dash, (await read($, snapshots))[dash.id], (await read($, live))[dash.id])
+      saved = await runExportBridge($, { format: 'pdf', out: `${base}.pdf`, html: dashboardHtml(dash.title, widgets, now) })
+    }
+    const home = (await $.env.get('HOME')) ?? ''
+    const shown = home && saved.path.startsWith(home) ? `~${saved.path.slice(home.length)}` : saved.path
+    await setExport($, dash.id, { state: 'ok', text: `Saved ${shown}`, path: saved.path, note: saved.note })
+    $.ui.toast(saved.note ? `Saved ${shown} (HTML: no PDF converter found)` : `Saved ${shown}`)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    await setExport($, dash.id, { state: 'error', text: `Export failed: ${msg.slice(0, 200)}` })
+  }
+}
+
+/** Shows the saved file in Finder / Explorer / the file manager. */
+async function revealExport($: EngineInterface, path: string) {
+  await runExportBridge($, { format: 'reveal', path }).catch(err =>
+    $.ui.toast(`Could not open the folder: ${err instanceof Error ? err.message : String(err)}`),
+  )
 }
 
 // ---------- streams: run only while their dashboard is on screen ----------
@@ -337,6 +409,7 @@ export const register: Register = on => {
     const allSnaps = await read($, snapshots)
     const allLive = await read($, live)
     const busyIds = await read($, busy)
+    const allExports = await read($, exportStates)
     const now = await $.clock.now()
     // Wide charts are drawn as images, which the surface stretches to the pane's width; this
     // only sets their proportions and text size (about 10 px per column on Desktop).
@@ -521,14 +594,24 @@ export const register: Register = on => {
               )}
             </Box>
           )
-        case 'table':
+        case 'table': {
+          const n = tableNo.get(w) ?? i
+          const hidden = w.rows.length - TABLE_ROWS_SHOWN
           return (
-            <Box key={`t${i}`} flexDirection="column">
-              {caption}
+            <Box key={`t${n}`} flexDirection="column">
+              <Box flexDirection="row" justifyContent="space-between" alignItems="center" gap="sm">
+                {caption}
+                <Box flexDirection="row" gap="sm">
+                  <Button key={`csv-${n}`} label="⤓ CSV" onPress={() => void exportDashboard($, dash, 'csv', { w, n })} />
+                  <Button key={`xlsx-${n}`} label="⤓ XLSX" onPress={() => void exportDashboard($, dash, 'xlsx', { w, n })} />
+                </Box>
+              </Box>
               <Text weight="semibold" mono>{w.columns.join('  │  ')}</Text>
-              {w.rows.slice(0, 20).map(r => <Text mono>{r.map(String).join('  │  ')}</Text>)}
+              {w.rows.slice(0, TABLE_ROWS_SHOWN).map(r => <Text mono>{r.map(String).join('  │  ')}</Text>)}
+              {hidden > 0 ? <Text dimColor size="footnote">{`+${hidden} more rows (the export has them all)`}</Text> : null}
             </Box>
           )
+        }
         case 'note':
           return (
             <Text key={`n${i}`} color={STATUS_COLOR[w.status ?? 'info']} size="footnote">
@@ -541,16 +624,12 @@ export const register: Register = on => {
     }
 
     // Groups in order of first appearance; cards (kpi, gauge) wrap in a row.
-    const groups: { name: string; items: Widget[] }[] = []
-    for (const w of composeWidgets(dash, snap, liveParts)) {
-      const name = w.group ?? ''
-      let g = groups.find(x => x.name === name)
-      if (!g) {
-        g = { name, items: [] }
-        groups.push(g)
-      }
-      g.items.push(w)
-    }
+    const shown = composeWidgets(dash, snap, liveParts)
+    const groups = groupWidgets(shown)
+    // Tables numbered across the whole dashboard, so each export button has its own key.
+    const tableNo = new Map<Widget, number>()
+    shown.filter(w => w.type === 'table').forEach((w, n) => tableNo.set(w, n))
+    const exported = allExports[dash.id]
 
     const status = [
       isLive ? null : hasStream(dash) ? 'stream connecting…' : null,
@@ -565,9 +644,25 @@ export const register: Register = on => {
             {isLive ? <Text color="success" size="footnote">● live</Text> : null}
             {status.length ? <Text dimColor size="footnote">{status.join(' · ')}</Text> : null}
             {poll ? <Button key="refresh" label="↻ Refresh" onPress={() => void refresh($, dash.id)} /> : null}
+            <Button key="export-pdf" label="⤓ PDF" onPress={() => void exportDashboard($, dash, 'pdf')} />
           </Box>
         </Box>
         <Text weight="semibold" size="heading">{dash.title}</Text>
+        {exported ? (
+          <Box key="export-status" flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1} rowGap={1}>
+            <Text
+              color={exported.state === 'error' ? 'error' : exported.state === 'ok' ? 'success' : undefined}
+              dimColor={exported.state === 'busy'}
+              size="footnote"
+            >
+              {exported.text}
+            </Text>
+            {exported.state === 'ok' && exported.path ? (
+              <Button key="export-reveal" label="Show file" plain onPress={() => void revealExport($, exported.path ?? '')} />
+            ) : null}
+            {exported.note ? <Text dimColor size="footnote">{exported.note}</Text> : null}
+          </Box>
+        ) : null}
 
         {poll ? (
           <Box key="reload-settings" flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1} rowGap={1}>

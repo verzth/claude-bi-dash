@@ -53,6 +53,9 @@ export type Snapshot = { widgets: Widget[]; parts?: Widget[][]; fetchedAt: numbe
 // The latest line of a running stream source.
 export type LivePart = { widgets: Widget[]; at: number }
 
+// The last export of a dashboard, shown under its title.
+export type ExportState = { state: 'busy' | 'ok' | 'error'; text: string; path?: string; note?: string }
+
 declare module 'claude-code' {
   interface PluginState {
     'bi-dash': {
@@ -64,6 +67,8 @@ declare module 'claude-code' {
       prefs: Record<string, Prefs>
       // dashboard id -> source index -> latest stream line
       live: Record<string, Record<string, LivePart>>
+      // dashboard id -> its last export
+      exports: Record<string, ExportState>
     }
   }
 }

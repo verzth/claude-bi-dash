@@ -339,3 +339,93 @@ test('an empty list offers the bundled demos, and Add puts one in the config', a
   expect((await ui.find({ type: 'Text', text: /\$79,878\.05/ }))?.text, 'drawn from the bundled snapshot').toBe('$79,878.05')
   await ui.unmount()
 })
+
+test('tables export to CSV and XLSX, the whole dashboard to PDF, all into ~/Downloads/bi-dash', async ($, on) => {
+  mock.clock(on, { now: Date.UTC(2026, 9, 26, 2, 30) })
+  mock.store(on)
+  mock.env(on, { HOME: '/home/u' })
+  const cfg = { dashboards: [{ id: 'sales', title: 'Sales', refreshOnOpen: false, sources: [{ kind: 'file', path: '/data/sales.json' }] }] }
+  const rows = Array.from({ length: 25 }, (_, i) => [`=item ${i}`, i, 'a "quoted", text'])
+  const payload = {
+    schema: 'dash/v1',
+    widgets: [
+      { type: 'kpi', title: 'Orders', value: '25' },
+      { type: 'table', title: 'Top items', columns: ['Item', 'Qty', 'Note'], rows },
+    ],
+  }
+  const writes: { path: string; text: string }[] = []
+  const requests: Record<string, unknown>[] = []
+  const toasts: string[] = []
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', (_, e) => ({ value: JSON.stringify(e.path === '/data/sales.json' ? payload : e.path.endsWith('dashboards.json') && e.path.includes('/demo/') ? { dashboards: [] } : cfg) }))
+  on('fs.write', (_, e) => {
+    writes.push({ path: e.path, text: e.text })
+    return { value: undefined }
+  })
+  on('process.run', (_, e) => {
+    expect(e.argv[0]).toBe('node')
+    expect(e.argv[1]?.endsWith('/bridges/export.mjs')).toBe(true)
+    const req = JSON.parse(e.init?.stdin ?? '{}') as Record<string, unknown>
+    requests.push(req)
+    const out = req.format === 'reveal' ? req.path : req.out
+    return { value: { exitCode: 0, stdout: `${JSON.stringify({ ok: true, kind: req.format, path: out })}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  on('command.register', () => ({ value: { command: 'dash' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'go-sales' })
+  expect(await ui.find({ type: 'Text', text: /\+5 more rows/ }), 'the pane shows 20 rows and says the export has all').toBeTruthy()
+
+  await ui.press({ key: 'csv-0' })
+  const csv = writes.find(w => w.path.endsWith('.csv'))
+  expect(csv?.path).toMatch(/^\/home\/u\/Downloads\/bi-dash\/sales-top-items-\d{8}-\d{4}\.csv$/)
+  const lines = (csv?.text ?? '').replace(/^﻿/, '').trim().split('\r\n')
+  expect(lines.length, 'header + every row').toBe(26)
+  expect(lines[1], 'a formula-looking cell is defused, quotes doubled').toBe(`'=item 0,0,"a ""quoted"", text"`)
+  expect(await ui.find({ type: 'Text', text: /^Saved ~\/Downloads\/bi-dash\/sales-top-items-/ }), 'saved path shown').toBeTruthy()
+
+  await ui.press({ key: 'xlsx-0' })
+  expect(requests[0]).toMatchObject({ format: 'xlsx', sheet: 'Top items', columns: ['Item', 'Qty', 'Note'] })
+  expect((requests[0]?.rows as unknown[]).length).toBe(25)
+
+  await ui.press({ key: 'export-pdf' })
+  expect(requests[1]?.format).toBe('pdf')
+  expect(String(requests[1]?.out)).toMatch(/^\/home\/u\/Downloads\/bi-dash\/sales-\d{8}-\d{4}\.pdf$/)
+  const html = String(requests[1]?.html)
+  expect(html).toContain('<h1>Sales</h1>')
+  expect((html.match(/<tr>/g) ?? []).length, 'the page has every table row').toBe(26)
+
+  await ui.press({ key: 'export-reveal' })
+  expect(requests[2]).toMatchObject({ format: 'reveal', path: requests[1]?.out })
+  expect(toasts.filter(t => t.startsWith('Saved ')).length).toBe(3)
+  await ui.unmount()
+})
+
+test('a failed export says why on the pane', async ($, on) => {
+  mock.clock(on, { now: 1_000_000 })
+  mock.store(on)
+  mock.env(on, { HOME: '/home/u' })
+  const cfg = { dashboards: [{ id: 'x', title: 'X', refreshOnOpen: false, sources: [{ kind: 'file', path: '/data/x.json' }] }] }
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', (_, e) => ({ value: JSON.stringify(e.path === '/data/x.json' ? { widgets: [{ type: 'kpi', title: 'A', value: '1' }] } : e.path.includes('/demo/') ? { dashboards: [] } : cfg) }))
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '{"ok":false,"error":"disk full"}\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('command.register', () => ({ value: { command: 'dash' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'go-x' })
+  expect(await ui.find({ type: 'Button', key: 'csv-0' }), 'no table, no table buttons').toBeFalsy()
+  await ui.press({ key: 'export-pdf' })
+  expect(await ui.find({ type: 'Text', text: 'Export failed: disk full' })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', key: 'export-reveal' })).toBeFalsy()
+  await ui.unmount()
+})
