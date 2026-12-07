@@ -2,7 +2,7 @@
   "name": "ai-plugins",
   "owner": {
     "name": "ai",
-    "url": "https://git.verzth.work/ai"
+    "url": "https://github.com/verzth"
   },
   "metadata": {
     "description": "Claude Code plugins from the ai org"
@@ -12,7 +12,7 @@
       "name": "bi-dash",
       "source": "./",
       "description": "BI dashboard pane with a dashboard list, auto-reload, realtime streams and a skill to manage dashboards.",
-      "version": "0.7.1"
+      "version": "0.7.2"
     }
   ]
 }

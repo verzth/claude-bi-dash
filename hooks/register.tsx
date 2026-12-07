@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Dashboard, ExportState, LivePart, Prefs, Snapshot, Source, Status, TableWidget, Widget } from '../types'
 import { barSvg, candlesSvg, fmt, gaugeSvg, lineSvg, orderbookSvg, px as price, sparkline, textBar } from './charts'
-import { band } from './band'
+import { band, syncBandBar } from './band'
 import { dashboardHtml, fileStamp, groupWidgets, slug, tableCsv } from './report'
 import { addDemo, CONFIG_PATH, expand, label, loadConfig, loadDashboard, loadDemos, parseDash } from './sources'
 
@@ -353,6 +353,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const previous = await next(e)
     if (e.props.hasSurvey) return previous
+    await syncBandBar($)
     const { Box, Button, Text } = $.ui.resolve(e)
     const polled = Object.values(await read($, snapshots)).flatMap(s => s.widgets)
     const streamed = Object.values(await read($, live)).flatMap(d => Object.values(d).flatMap(p => p.widgets))

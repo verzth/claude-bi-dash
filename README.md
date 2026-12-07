@@ -65,7 +65,7 @@ Paste one of these into a Claude Code session. Each block is a complete prompt o
 
 ```text
 Install the bi-dash plugin for Claude Code, with no dashboards yet.
-1. Run: claude plugin marketplace add https://git.verzth.work/ai/claude-bi-dash.git
+1. Run: claude plugin marketplace add https://github.com/verzth/claude-bi-dash.git
 2. Run: claude plugin install bi-dash@ai-plugins --scope user
 3. Do not create or edit ~/.claude/bi-dash/dashboards.json. The plugin writes an empty one the first time its pane opens.
 4. Confirm with `claude plugin list` that bi-dash@ai-plugins is enabled, then tell me to run /reload-plugins and open the pane with the Dashboard button above the prompt (or /dash).
@@ -75,7 +75,7 @@ Install the bi-dash plugin for Claude Code, with no dashboards yet.
 
 ```text
 Install the bi-dash plugin for Claude Code with its price history demo.
-1. Run: claude plugin marketplace add https://git.verzth.work/ai/claude-bi-dash.git
+1. Run: claude plugin marketplace add https://github.com/verzth/claude-bi-dash.git
 2. Run: claude plugin install bi-dash@ai-plugins --scope user
 3. Find the installed plugin folder: the "Read from" folder that `claude plugin list` prints for bi-dash@ai-plugins, otherwise ~/.claude/plugins/cache/ai-plugins/bi-dash/<version>/.
 4. In that folder, read demo/dashboards.json and take the entry with "id": "demo-price-history".
@@ -88,7 +88,7 @@ Install the bi-dash plugin for Claude Code with its price history demo.
 
 ```text
 Install the bi-dash plugin for Claude Code with its live price demo.
-1. Run: claude plugin marketplace add https://git.verzth.work/ai/claude-bi-dash.git
+1. Run: claude plugin marketplace add https://github.com/verzth/claude-bi-dash.git
 2. Run: claude plugin install bi-dash@ai-plugins --scope user
 3. Run `node --version` and confirm it is 22 or newer. If node is missing or older, stop and tell me.
 4. Find the installed plugin folder: the "Read from" folder that `claude plugin list` prints for bi-dash@ai-plugins, otherwise ~/.claude/plugins/cache/ai-plugins/bi-dash/<version>/.
@@ -105,19 +105,19 @@ You can also add either demo later from the pane: an empty dashboard list shows 
 From the repository, as a marketplace:
 
 ```bash
-claude plugin marketplace add https://git.verzth.work/ai/claude-bi-dash.git
+claude plugin marketplace add https://github.com/verzth/claude-bi-dash.git
 ```
 
 ```bash
 claude plugin install bi-dash@ai-plugins --scope user
 ```
 
-Or inside a Claude Code session: `/plugin marketplace add https://git.verzth.work/ai/claude-bi-dash.git`, then `/plugin install bi-dash@ai-plugins`.
+Or inside a Claude Code session: `/plugin marketplace add https://github.com/verzth/claude-bi-dash.git`, then `/plugin install bi-dash@ai-plugins`.
 
 From a local clone (handy while developing, the plugin is read straight from the folder):
 
 ```bash
-git clone https://git.verzth.work/ai/claude-bi-dash.git
+git clone https://github.com/verzth/claude-bi-dash.git
 ```
 
 ```bash
